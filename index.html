@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BOARDROOM — Skateboard Builder</title>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Barlow+Condensed:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #0b0b0f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 2rem 1rem 3rem;
+      user-select: none;
+      overflow-x: hidden;
+      font-family: 'Oswald', sans-serif;
+    }
+
+    #title {
+      font-size: clamp(1.6rem, 4vw, 2.8rem);
+      color: #fff;
+      letter-spacing: 0.4em;
+      margin-bottom: 0.2rem;
+    }
+    #title span { color: #ff3c00; }
+    #subtitle {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 0.78rem;
+      color: rgba(255,255,255,0.25);
+      letter-spacing: 0.5em;
+      margin-bottom: 2.5rem;
+    }
+
+    #stage-wrap {
+      perspective: 900px;
+      cursor: grab;
+      margin-bottom: 0.5rem;
+      animation: float 3.5s ease-in-out infinite;
+    }
+    #stage-wrap.no-float { animation: none; }
+    #stage-wrap:active { cursor: grabbing; }
+
+    #board-stage {
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+    #board-stage.rolling { animation: roll 2.2s ease-in-out infinite; }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-10px); }
+    }
+    @keyframes roll {
+      0%   { transform: translateX(-40px); }
+      50%  { transform: translateX(40px); }
+      100% { transform: translateX(-40px); }
+    }
+    @keyframes wheelspin { to { transform: rotate(360deg); } }
+
+    .wheel-group {
+      animation: wheelspin 3s linear infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .wheel-group.fast { animation-duration: 0.4s; }
+
+    #shadow-ground {
+      height: 18px;
+      background: radial-gradient(ellipse, rgba(0,0,0,0.6) 0%, transparent 70%);
+      border-radius: 50%;
+      margin-top: -4px;
+      transition: opacity 0.3s, width 0.3s;
+    }
+
+    #controls {
+      margin-top: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.4rem;
+      align-items: center;
+      width: 100%;
+      max-width: 620px;
+    }
+
+    .section { display: flex; flex-direction: column; align-items: center; }
+    .label {
+      font-size: 0.65rem;
+      letter-spacing: 0.3em;
+      color: rgba(255,255,255,0.3);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    .row { display: flex; gap: 2.5rem; flex-wrap: wrap; justify-content: center; }
+    .swatches { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+
+    .swatch {
+      width: 26px; height: 26px; border-radius: 50%;
+      cursor: pointer; border: 3px solid transparent;
+      transition: all 0.15s; flex-shrink: 0;
+    }
+    .swatch.on { border-color: #fff; transform: scale(1.2); }
+    .swatch:hover:not(.on) { transform: scale(1.15); }
+
+    .deck-btn, .trick-btn {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.5);
+      padding: 5px 13px;
+      border-radius: 6px;
+      font-family: 'Oswald', sans-serif;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+    }
+    .deck-btn.on, .deck-btn:hover,
+    .trick-btn:hover {
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      border-color: rgba(255,255,255,0.35);
+    }
+    .trick-btn {
+      padding: 7px 16px;
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+    }
+    .trick-btn:hover { transform: translateY(-2px); }
+    .trick-btn:active { transform: scale(0.95); }
+    .trick-btn.rolling-on {
+      background: rgba(255,60,0,0.2);
+      border-color: #ff3c00;
+      color: #ff3c00;
+    }
+
+    #board-svg { display: block; filter: drop-shadow(0 20px 40px rgba(0,0,0,0.9)); }
+    #graphic-canvas { display: none; }
+  </style>
+</head>
+<body>
+
+  <div id="title">BOARD<span>ROOM</span></div>
+  <div id="subtitle">DRAG TO ROTATE · CUSTOMIZE YOUR SETUP</div>
+
+  <div id="stage-wrap">
+    <div id="board-stage">
+      <svg id="board-svg" width="360" height="220" viewBox="0 0 360 220"></svg>
+    </div>
+  </div>
+  <div id="shadow-ground"></div>
+
+  <canvas id="graphic-canvas" width="220" height="110"></canvas>
+
+  <div id="controls">
+    <!-- Tricks -->
+    <div class="section">
+      <div class="label">Tricks</div>
+      <div class="btn-row">
+        <button class="trick-btn" data-trick="ollie">Ollie</button>
+        <button class="trick-btn" data-trick="kickflip">Kickflip</button>
+        <button class="trick-btn" data-trick="heelflip">Heelflip</button>
+        <button class="trick-btn" data-trick="treflip">360 Flip</button>
+        <button class="trick-btn" data-trick="manual">Manual</button>
+        <button class="trick-btn" data-trick="nosegrind">Nosegrind</button>
+        <button class="trick-btn" id="roll-btn">▶ Roll</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <!-- Deck color -->
+      <div class="section">
+        <div class="label">Deck Color</div>
+        <div class="swatches" id="deck-color-swatches"></div>
+      </div>
+      <!-- Shape -->
+      <div class="section">
+        <div class="label">Shape</div>
+        <div class="btn-row" id="shape-btns"></div>
+      </div>
+    </div>
+
+    <!-- Graphic -->
+    <div class="section">
+      <div class="label">Graphic</div>
+      <div class="btn-row" id="graphic-btns"></div>
+    </div>
+
+    <div class="row">
+      <!-- Wheels -->
+      <div class="section">
+        <div class="label">Wheels</div>
+        <div class="swatches" id="wheel-swatches"></div>
+      </div>
+      <!-- Trucks -->
+      <div class="section">
+        <div class="label">Trucks</div>
+        <div class="swatches" id="truck-swatches"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const GRAPHICS = [
+  {
+    name: "Skull Flame",
+    render(ctx, w, h) {
+      ctx.fillStyle = "#1a1a1a";
+      ctx.beginPath(); ctx.arc(w/2, h/2 - 8, 28, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#ff3c00";
+      ctx.beginPath(); ctx.arc(w/2 - 11, h/2 - 10, 7, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(w/2 + 11, h/2 - 10, 7, 0, Math.PI*2); ctx.fill();
+      for (let i = 0; i < 5; i++) {
+        const g = ctx.createRadialGradient(w/2+(i-2)*12, h/2+30, 0, w/2+(i-2)*12, h/2+30, 22);
+        g.addColorStop(0, "rgba(255,240,0,0.9)");
+        g.addColorStop(0.4, "rgba(255,100,0,0.7)");
+        g.addColorStop(1, "rgba(255,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(w/2+(i-2)*12, h/2+20, 9, 22, (i-2)*0.2, 0, Math.PI*2); ctx.fill();
+      }
+    }
+  },
+  {
+    name: "Neon Dragon",
+    render(ctx, w, h) {
+      ctx.strokeStyle = "#00ffcc"; ctx.lineWidth = 3;
+      ctx.shadowColor = "#00ffcc"; ctx.shadowBlur = 18;
+      ctx.beginPath();
+      for (let t = 0; t <= 1; t += 0.01) {
+        const x = w*0.15 + t*w*0.7;
+        const y = h/2 + Math.sin(t*Math.PI*3)*28 + Math.sin(t*Math.PI*7)*8;
+        t === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#00ffcc"; ctx.shadowBlur = 24;
+      ctx.beginPath(); ctx.arc(w*0.85, h/2, 14, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#ff0055"; ctx.shadowColor = "#ff0055";
+      ctx.beginPath(); ctx.arc(w*0.88, h/2-5, 4, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  },
+  {
+    name: "Galaxy",
+    render(ctx, w, h) {
+      for (let i = 0; i < 60; i++) {
+        const x = Math.random()*w, y = Math.random()*h, r = Math.random()*2;
+        ctx.fillStyle = `rgba(255,255,255,${0.3+Math.random()*0.7})`;
+        ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+      }
+      const g1 = ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,55);
+      g1.addColorStop(0,"rgba(120,80,220,0.8)"); g1.addColorStop(0.5,"rgba(60,20,150,0.4)"); g1.addColorStop(1,"rgba(0,0,50,0)");
+      ctx.fillStyle = g1; ctx.beginPath(); ctx.ellipse(w/2,h/2,55,35,0.3,0,Math.PI*2); ctx.fill();
+      const gp = ctx.createRadialGradient(w*0.3,h*0.35,0,w*0.3,h*0.35,20);
+      gp.addColorStop(0,"#fff8e7"); gp.addColorStop(0.5,"#ffa94d"); gp.addColorStop(1,"#e85d04");
+      ctx.fillStyle = gp; ctx.beginPath(); ctx.arc(w*0.3,h*0.35,18,0,Math.PI*2); ctx.fill();
+    }
+  },
+  {
+    name: "Tiger",
+    render(ctx, w, h) {
+      const g = ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,50);
+      g.addColorStop(0,"#ff9f1c"); g.addColorStop(1,"#e85d04");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(w/2,h/2,48,32,0,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = "#1a0500"; ctx.lineWidth = 5;
+      [[-20,-15,20,15],[-30,0,30,0],[-20,15,20,-15],[-10,-25,10,25]].forEach(([x1,y1,x2,y2]) => {
+        ctx.beginPath(); ctx.moveTo(w/2+x1,h/2+y1); ctx.lineTo(w/2+x2,h/2+y2); ctx.stroke();
+      });
+      ctx.fillStyle = "#ffe66d";
+      ctx.beginPath(); ctx.ellipse(w/2-14,h/2-8,7,5,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(w/2+14,h/2-8,7,5,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.beginPath(); ctx.ellipse(w/2-14,h/2-8,3,4,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(w/2+14,h/2-8,3,4,0,0,Math.PI*2); ctx.fill();
+    }
+  },
+  {
+    name: "Lightning",
+    render(ctx, w, h) {
+      ctx.fillStyle = "#0d0d0d"; ctx.fillRect(0,0,w,h);
+      [[w*0.3,h*0.1,"#ffe100"],[w*0.65,h*0.15,"#ffffff"]].forEach(([sx,sy,col]) => {
+        ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.shadowColor = col; ctx.shadowBlur = 20;
+        ctx.beginPath(); ctx.moveTo(sx,sy);
+        ctx.lineTo(sx-10,sy+30); ctx.lineTo(sx+5,sy+30); ctx.lineTo(sx-15,sy+70); ctx.stroke();
+        ctx.shadowBlur = 0;
+      });
+      const ggl = ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,60);
+      ggl.addColorStop(0,"rgba(255,230,0,0.25)"); ggl.addColorStop(1,"transparent");
+      ctx.fillStyle = ggl; ctx.fillRect(0,0,w,h);
+    }
+  }
+];
+
+const DECK_SHAPES = ["Classic","Popsicle","Old School","Cruiser"];
+const SHAPE_KICK  = [18, 12, 28, 22];
+const SHAPE_WIDTH = [230, 220, 260, 240];
+
+const DECK_COLORS = [
+  { name:"Maple",      top:"#d4a96a", mid:"#c8934a", bot:"#a0692a" },
+  { name:"Midnight",   top:"#0a0a1a", mid:"#1a1a3a", bot:"#0d0d2a" },
+  { name:"Cherry",     top:"#c0392b", mid:"#922b21", bot:"#7b241c" },
+  { name:"Arctic",     top:"#d6eaf8", mid:"#aed6f1", bot:"#7fb3d3" },
+  { name:"Volt",       top:"#f9e900", mid:"#f1c40f", bot:"#d4ac0d" },
+  { name:"Matte Black",top:"#1c1c1c", mid:"#2c2c2c", bot:"#111"    },
+];
+const WHEEL_COLORS = ["#fff","#111","#e63946","#f4a261","#06d6a0","#118ab2","#f72585","#ffe066"];
+const TRUCK_COLORS = ["#bbb","#888","#e63946","#f9a825","#2196f3","#ab47bc","#ff7043"];
+
+const TRICK_TRANSFORMS = {
+  ollie:     "translateY(-80px) rotate(-8deg)",
+  kickflip:  "translateY(-70px) rotateX(360deg)",
+  heelflip:  "translateY(-70px) rotateX(-360deg)",
+  treflip:   "translateY(-70px) rotateZ(180deg) rotateX(360deg)",
+  manual:    "rotateZ(-15deg) translateY(10px)",
+  nosegrind: "rotateZ(8deg) translateY(-20px)",
+};
+
+// ---------- STATE ----------
+let state = {
+  deckColor: 0,
+  graphic: 0,
+  wheelColor: 0,
+  truckColor: 0,
+  deckShape: 0,
+  rotateX: 18,
+  rotateY: -22,
+  trick: null,
+  isRolling: false,
+};
+let dragging = false, lastPos = null, trickTimer = null;
+
+// ---------- SVG HELPERS ----------
+const SVG_NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, children = []) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  children.forEach(c => e.appendChild(c));
+  return e;
+}
+
+// ---------- BUILD SVG ----------
+function buildBoard() {
+  const svg = document.getElementById("board-svg");
+  svg.innerHTML = "";
+
+  const { deckColor, graphic, wheelColor, truckColor, deckShape } = state;
+  const dc = DECK_COLORS[deckColor];
+  const wc = WHEEL_COLORS[wheelColor];
+  const tc = TRUCK_COLORS[truckColor];
+  const kick = SHAPE_KICK[deckShape];
+  const sw = SHAPE_WIDTH[deckShape];
+  const svgW = sw + 80;
+  const ox = (sw - 230) / 2; // x offset so board is centred
+
+  svg.setAttribute("width", svgW);
+  svg.setAttribute("viewBox", `0 0 ${svgW} 220`);
+  document.getElementById("shadow-ground").style.width = (sw + 60) + "px";
+
+  const deckPath = `
+    M ${40+ox} ${65-kick*0.5}
+    C ${15+ox} ${65-kick*0.5}, ${5+ox} ${75-kick*0.3}, ${5+ox} 88
+    C ${5+ox} 100, ${20+ox} 108, ${40+ox} 108
+    L ${40+sw} 108
+    C ${60+sw} 108, ${75+sw} 100, ${75+sw} 88
+    C ${75+sw} 75, ${65+sw} ${65-kick*0.3}, ${40+sw} ${65-kick*0.5}
+    Z`;
+
+  // Defs
+  const defs = el("defs");
+
+  // Deck gradient
+  const dg = el("linearGradient", { id:"dg", x1:"0%", y1:"0%", x2:"0%", y2:"100%" });
+  const s1 = el("stop", { offset:"0%", "stop-color": dc.top });
+  const s2 = el("stop", { offset:"50%", "stop-color": dc.mid });
+  const s3 = el("stop", { offset:"100%", "stop-color": dc.bot });
+  dg.append(s1, s2, s3); defs.appendChild(dg);
+
+  // Truck gradient
+  const tg = el("linearGradient", { id:"tg", x1:"0%", y1:"0%", x2:"0%", y2:"100%" });
+  const ts1 = el("stop", { offset:"0%",   "stop-color": tc === "#bbb" ? "#d0d0d0" : tc });
+  const ts2 = el("stop", { offset:"100%", "stop-color": tc === "#bbb" ? "#888" : tc });
+  tg.append(ts1, ts2); defs.appendChild(tg);
+
+  // Drop shadow filter
+  const filt = el("filter", { id:"ds" });
+  const fds = el("feDropShadow", { dx:"0", dy:"10", stdDeviation:"14", "flood-color":"rgba(0,0,0,0.7)" });
+  filt.appendChild(fds); defs.appendChild(filt);
+
+  // Graphic clipPath
+  const cp = el("clipPath", { id:"gc" });
+  cp.appendChild(el("path", { d: deckPath }));
+  defs.appendChild(cp);
+
+  svg.appendChild(defs);
+
+  // Ply layers
+  for (let i = 0; i < 5; i++) {
+    const offset = i * 2;
+    svg.appendChild(el("path", {
+      d: `M ${40+ox} ${108+offset} L ${40+sw} ${108+offset} C ${60+sw} ${108+offset} ${75+sw} ${100+offset} ${75+sw} ${88+offset}`,
+      stroke: i%2===0 ? "#c8a254" : "#8a6a28",
+      "stroke-width": "2.2",
+      fill: "none",
+      opacity: 0.8 - i*0.12
+    }));
+  }
+
+  // Main deck
+  svg.appendChild(el("path", { d: deckPath, fill: "url(#dg)", filter: "url(#ds)" }));
+
+  // Graphic image via foreignObject
+  const fo = document.createElementNS(SVG_NS, "foreignObject");
+  fo.setAttribute("x", 40+ox); fo.setAttribute("y", 65-kick*0.5);
+  fo.setAttribute("width", sw); fo.setAttribute("height", 45);
+  fo.setAttribute("clip-path", "url(#gc)");
+  fo.style.pointerEvents = "none";
+  const img = document.createElement("img");
+  img.style.cssText = "width:100%;height:100%;object-fit:cover;mix-blend-mode:overlay;opacity:0.85;";
+  img.id = "graphic-img";
+  fo.appendChild(img);
+  svg.appendChild(fo);
+  refreshGraphicImage();
+
+  // Grip tape overlay
+  svg.appendChild(el("path", { d: deckPath, fill: "rgba(0,0,0,0.45)" }));
+
+  // Grip dots
+  for (let row = 0; row < 12; row++) {
+    for (let col = 0; col < 30; col++) {
+      svg.appendChild(el("circle", {
+        cx: 55 + ox + col * (sw/30),
+        cy: 72 + row * 3.5,
+        r: "0.7",
+        fill: "rgba(255,255,255,0.08)"
+      }));
+    }
+  }
+
+  // Trucks
+  const truckXs = [60+ox, sw-20];
+  truckXs.forEach(tx => {
+    svg.appendChild(el("rect", { x:tx, y:110, width:60, height:12, rx:5, fill:"url(#tg)" }));
+    svg.appendChild(el("rect", { x:tx+8, y:120, width:44, height:18, rx:4, fill: tc==="  #bbb"?"#aaa":tc }));
+    svg.appendChild(el("line", { x1:tx-8, y1:129, x2:tx+76, y2:129, stroke: tc==="#bbb"?"#ccc":tc, "stroke-width":5, "stroke-linecap":"round" }));
+    svg.appendChild(el("circle", { cx:tx+30, cy:117, r:4, fill:"#555" }));
+    svg.appendChild(el("ellipse", { cx:tx+10, cy:122, rx:4, ry:6, fill:"#666" }));
+    [14,46].forEach(bx => {
+      svg.appendChild(el("circle", { cx:tx+bx, cy:113, r:2.5, fill:"#333", stroke:"#555", "stroke-width":"0.5" }));
+    });
+  });
+
+  // Wheels
+  const wheelCXs = [52+ox, 52+ox+68, sw-12, sw+56];
+  wheelCXs.forEach(cx => {
+    const cy = 148;
+    const g = el("g");
+    g.classList.add("wheel-group");
+    if (state.isRolling) g.classList.add("fast");
+    g.style.transformOrigin = `${cx}px ${cy}px`;
+
+    g.appendChild(el("circle", { cx, cy, r:20, fill:wc, opacity:0.97 }));
+    g.appendChild(el("circle", { cx, cy, r:13, fill: wc==="#fff"?"#e8e8e8":wc+"bb" }));
+    g.appendChild(el("circle", { cx, cy, r:7, fill:"#1a1a1a" }));
+    g.appendChild(el("circle", { cx, cy, r:4, fill: tc==="#bbb"?"#aaa":tc }));
+    [0,60,120,180,240,300].forEach(a => {
+      g.appendChild(el("line", {
+        x1:cx, y1:cy,
+        x2: cx + 10*Math.cos(a*Math.PI/180),
+        y2: cy + 10*Math.sin(a*Math.PI/180),
+        stroke:"#1a1a1a", "stroke-width":1.5
+      }));
+    });
+    g.appendChild(el("ellipse", { cx:cx-5, cy:cy-6, rx:5, ry:3, fill:"rgba(255,255,255,0.2)", transform:`rotate(-20,${cx-5},${cy-6})` }));
+    svg.appendChild(g);
+  });
+
+  // Shape label
+  const txt = el("text", {
+    x: 40 + sw*0.5 + ox,
+    y: 90,
+    "text-anchor": "middle",
+    "font-family": "'Oswald', sans-serif",
+    "font-size": 11,
+    "letter-spacing": 4,
+    fill: "rgba(255,255,255,0.18)"
+  });
+  txt.textContent = DECK_SHAPES[deckShape].toUpperCase();
+  svg.appendChild(txt);
+
+  applyBoardTransform();
+}
+
+// ---------- GRAPHIC CANVAS → IMG ----------
+function refreshGraphicImage() {
+  const canvas = document.getElementById("graphic-canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 220, 110);
+  GRAPHICS[state.graphic].render(ctx, 220, 110);
+  const img = document.getElementById("graphic-img");
+  if (img) img.src = canvas.toDataURL();
+}
+
+// ---------- TRANSFORM ----------
+function applyBoardTransform() {
+  const stage = document.getElementById("board-stage");
+  const wrap  = document.getElementById("stage-wrap");
+  if (state.trick) {
+    stage.style.transition = "transform 0.9s cubic-bezier(.17,.67,.35,1.3)";
+    stage.style.transform = TRICK_TRANSFORMS[state.trick];
+    stage.classList.remove("rolling");
+    wrap.classList.add("no-float");
+  } else if (state.isRolling) {
+    stage.style.transition = "";
+    stage.style.transform = "";
+    stage.classList.add("rolling");
+    wrap.classList.add("no-float");
+  } else {
+    stage.style.transition = "transform 0.05s";
+    stage.style.transform = `rotateX(${state.rotateX}deg) rotateY(${state.rotateY}deg)`;
+    stage.classList.remove("rolling");
+    wrap.classList.remove("no-float");
+  }
+  // shadow
+  const shadow = document.getElementById("shadow-ground");
+  shadow.style.opacity = state.trick ? "0.2" : "0.8";
+  // wheel speed
+  document.querySelectorAll(".wheel-group").forEach(w => {
+    w.classList.toggle("fast", state.isRolling);
+  });
+}
+
+// ---------- TRICKS ----------
+function doTrick(anim) {
+  if (state.trick) return;
+  state.trick = anim;
+  applyBoardTransform();
+  clearTimeout(trickTimer);
+  trickTimer = setTimeout(() => {
+    state.trick = null;
+    applyBoardTransform();
+  }, 900);
+}
+
+// ---------- BUILD CONTROLS ----------
+function buildControls() {
+  // Deck color swatches
+  const dcEl = document.getElementById("deck-color-swatches");
+  DECK_COLORS.forEach((d, i) => {
+    const sw = document.createElement("div");
+    sw.className = "swatch" + (i === 0 ? " on" : "");
+    sw.style.background = `linear-gradient(135deg,${d.top},${d.bot})`;
+    sw.style.boxShadow = i === 0 ? `0 0 10px ${d.top}88` : "none";
+    sw.title = d.name;
+    sw.addEventListener("click", () => {
+      state.deckColor = i;
+      dcEl.querySelectorAll(".swatch").forEach((s,j) => {
+        s.classList.toggle("on", j===i);
+        s.style.boxShadow = j===i ? `0 0 10px ${DECK_COLORS[j].top}88` : "none";
+      });
+      buildBoard();
+    });
+    dcEl.appendChild(sw);
+  });
+
+  // Shape buttons
+  const shEl = document.getElementById("shape-btns");
+  DECK_SHAPES.forEach((s, i) => {
+    const btn = document.createElement("button");
+    btn.className = "deck-btn" + (i===0?" on":"");
+    btn.textContent = s;
+    btn.addEventListener("click", () => {
+      state.deckShape = i;
+      shEl.querySelectorAll(".deck-btn").forEach((b,j) => b.classList.toggle("on",j===i));
+      buildBoard();
+    });
+    shEl.appendChild(btn);
+  });
+
+  // Graphic buttons
+  const grEl = document.getElementById("graphic-btns");
+  GRAPHICS.forEach((g, i) => {
+    const btn = document.createElement("button");
+    btn.className = "deck-btn" + (i===0?" on":"");
+    btn.textContent = g.name;
+    btn.addEventListener("click", () => {
+      state.graphic = i;
+      grEl.querySelectorAll(".deck-btn").forEach((b,j) => b.classList.toggle("on",j===i));
+      refreshGraphicImage();
+    });
+    grEl.appendChild(btn);
+  });
+
+  // Wheel swatches
+  const wEl = document.getElementById("wheel-swatches");
+  WHEEL_COLORS.forEach((c, i) => {
+    const sw = document.createElement("div");
+    sw.className = "swatch" + (i===0?" on":"");
+    sw.style.background = c;
+    sw.style.boxShadow = i===0 ? `0 0 10px ${c}99` : "none";
+    if (c==="#fff") sw.style.border = "3px solid rgba(255,255,255,0.5)";
+    sw.addEventListener("click", () => {
+      state.wheelColor = i;
+      wEl.querySelectorAll(".swatch").forEach((s,j) => {
+        s.classList.toggle("on",j===i);
+        s.style.boxShadow = j===i ? `0 0 10px ${WHEEL_COLORS[j]}99` : "none";
+      });
+      buildBoard();
+    });
+    wEl.appendChild(sw);
+  });
+
+  // Truck swatches
+  const tEl = document.getElementById("truck-swatches");
+  TRUCK_COLORS.forEach((c, i) => {
+    const sw = document.createElement("div");
+    sw.className = "swatch" + (i===0?" on":"");
+    sw.style.background = c;
+    sw.style.boxShadow = i===0 ? `0 0 10px ${c}99` : "none";
+    sw.addEventListener("click", () => {
+      state.truckColor = i;
+      tEl.querySelectorAll(".swatch").forEach((s,j) => {
+        s.classList.toggle("on",j===i);
+        s.style.boxShadow = j===i ? `0 0 10px ${TRUCK_COLORS[j]}99` : "none";
+      });
+      buildBoard();
+    });
+    tEl.appendChild(sw);
+  });
+
+  // Trick buttons
+  document.querySelectorAll(".trick-btn[data-trick]").forEach(btn => {
+    btn.addEventListener("click", () => doTrick(btn.dataset.trick));
+  });
+
+  // Roll button
+  const rollBtn = document.getElementById("roll-btn");
+  rollBtn.addEventListener("click", () => {
+    state.isRolling = !state.isRolling;
+    rollBtn.textContent = state.isRolling ? "■ Stop" : "▶ Roll";
+    rollBtn.classList.toggle("rolling-on", state.isRolling);
+    applyBoardTransform();
+  });
+}
+
+// ---------- DRAG TO ROTATE ----------
+const stageWrap = document.getElementById("stage-wrap");
+stageWrap.addEventListener("mousedown", e => { dragging = true; lastPos = {x:e.clientX, y:e.clientY}; });
+window.addEventListener("mousemove", e => {
+  if (!dragging || !lastPos || state.trick || state.isRolling) return;
+  state.rotateY += (e.clientX - lastPos.x) * 0.6;
+  state.rotateX = Math.max(-40, Math.min(40, state.rotateX - (e.clientY - lastPos.y) * 0.4));
+  lastPos = {x:e.clientX, y:e.clientY};
+  applyBoardTransform();
+});
+window.addEventListener("mouseup", () => { dragging = false; });
+window.addEventListener("mouseleave", () => { dragging = false; });
+
+// Touch support
+stageWrap.addEventListener("touchstart", e => {
+  dragging = true;
+  lastPos = {x:e.touches[0].clientX, y:e.touches[0].clientY};
+}, {passive:true});
+window.addEventListener("touchmove", e => {
+  if (!dragging || !lastPos || state.trick || state.isRolling) return;
+  state.rotateY += (e.touches[0].clientX - lastPos.x) * 0.6;
+  state.rotateX = Math.max(-40, Math.min(40, state.rotateX - (e.touches[0].clientY - lastPos.y) * 0.4));
+  lastPos = {x:e.touches[0].clientX, y:e.touches[0].clientY};
+  applyBoardTransform();
+}, {passive:true});
+window.addEventListener("touchend", () => { dragging = false; });
+
+// ---------- INIT ----------
+buildControls();
+buildBoard();
+</script>
+</body>
+</html>
